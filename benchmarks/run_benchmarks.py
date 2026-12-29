@@ -42,6 +42,7 @@ class Row:
     sections: int = 0
     short_sections: int = 0
     index_tokens: int = 0
+    package_tokens: int = 0
     compression: float = 0.0
     seconds: float = 0.0
     headings: int = 0
@@ -85,15 +86,20 @@ def measure(entry: dict, corpus_dir: Path, tmp_root: Path) -> Row:
         row.sections, row.short_sections = measure_section_files(out)
         index_text = (out / "INDEX.md").read_text(encoding="utf-8")
         row.index_tokens = count_tokens(index_text)
+        # pacote completo: índice + todas as seções + llms.txt (o que a IA realmente lê)
+        package_text = "\n".join(
+            p.read_text(encoding="utf-8") for p in sorted(out.glob("*.md")) + [out / "llms.txt"]
+        )
+        row.package_tokens = count_tokens(package_text)
 
-    row.compression = row.index_tokens / row.source_tokens if row.source_tokens else 0.0
+    row.compression = row.package_tokens / row.source_tokens if row.source_tokens else 0.0
     return row
 
 
 def render_table(rows: list[Row]) -> str:
     header = (
         "| Arquivo | Palavras (fonte) | Tokens (fonte) | Seções | Seções < 30 palavras "
-        "| Tokens do índice | Razão de compressão | Tempo (s) | Títulos encontrados |"
+        "| Tokens do índice | Tokens do pacote | Razão do pacote (pacote / fonte) | Tempo (s) | Títulos encontrados |"
     )
     lines = [
         f"Tokenizer: {tokenizer_name()}",
@@ -107,7 +113,7 @@ def render_table(rows: list[Row]) -> str:
             continue
         lines.append(
             f"| {r.file} | {r.source_words} | {r.source_tokens} | {r.sections} "
-            f"| {r.short_sections} | {r.index_tokens} | {r.compression:.2%} "
+            f"| {r.short_sections} | {r.index_tokens} | {r.package_tokens} | {r.compression:.2%} "
             f"| {r.seconds:.2f} | {r.headings} |"
         )
     return "\n".join(lines) + "\n"
