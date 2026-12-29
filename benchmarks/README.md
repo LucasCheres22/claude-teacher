@@ -52,7 +52,12 @@ relativo à pasta `benchmarks/corpus/`.
 | Seções | Quantidade de arquivos `NN-*.md` gerados. |
 | Seções < 30 palavras | Seções com menos de 30 palavras no corpo, sem contar o título. Indica fragmentação excessiva. |
 | Tokens do índice | Tokens do `INDEX.md`, o arquivo que um modelo lê primeiro para se orientar. |
-| Razão de compressão | Tokens do índice divididos pelos tokens da fonte. Quanto menor, menos o índice custa em relação ao documento. |
+| Tokens do pacote | Tokens de `INDEX.md`, todas as seções e `llms.txt`: o que um leitor carrega no pior caso. |
+| Razão do pacote | Tokens do pacote divididos pelos tokens da fonte. Acima de 100% significa que o pacote é maior que o texto original: o índice e o `llms.txt` repetem títulos. Isso não é compressão. |
+| Tokens do CORE | Tokens do `CORE.md` gerado com `--condense 0.3` (provedor extrativo). Seleciona cerca de 30% das frases, mas cada item leva o marcador `(p. N)` e o texto da frase pode ser mais longo que a média. |
+| Razão do CORE | Tokens do CORE divididos pelos tokens da fonte. É a medida de compressão real. |
+| Retenção de termos-chave | Dos 50 termos mais frequentes da fonte (sem palavras funcionais), a fração que aparece no CORE. Proxy de cobertura de conteúdo, não de sentido. |
+| Retenção da linha de base | Mesma medida, mas usando só os 30% iniciais do texto. É o piso: um método só vale se superar essa linha. |
 | Tempo (s) | Tempo de `pack()` (conversão, segmentação e escrita), sem a contagem de tokens da fonte. |
 | Títulos encontrados | Linhas de cabeçalho Markdown (`#` a `######`) na fonte normalizada. |
 
@@ -81,3 +86,24 @@ Limitações de leitura:
 
 Esses itens dependem de um modelo leitor e de um conjunto de perguntas com
 respostas conhecidas. Fazem parte da Fase 5 do projeto.
+
+## Resultado atual da condensação extrativa
+
+Medido com `--condense 0.3` (30% das frases por seção) nos três documentos do corpus:
+
+| Arquivo | Tokens do CORE | Razão do CORE | Retenção (CORE) | Retenção (linha de base) |
+| --- | --- | --- | --- | --- |
+| apostila-exemplo.pdf | 132 | 53% | 41% | 49% |
+| horta-urbana.md | 1061 | 39% | 86% | 86% |
+| navegacao-maritima.md | 1067 | 43% | 80% | 78% |
+
+Leitura honesta:
+
+- O CORE fica entre 39% e 53% da fonte, bem acima dos 30% pedidos, porque os itens
+  levam marcadores de página e frases longas pesam mais que a média.
+- Nos dois textos Markdown, o método extrativo empata ou fica pouco acima da linha
+  de base (que pega o começo do texto). No PDF de exemplo, fica abaixo dela.
+  Ou seja: **a seleção de frases atual ainda não prova ganho** sobre simplesmente
+  ler o começo do documento. Esse é o próximo problema a resolver, antes de
+  qualquer ajuste fino de proporção.
+- Amostras pequenas: três documentos. Não há intervalo de confiança.
