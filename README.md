@@ -2,7 +2,23 @@
 
 Transforma textos grandes e complexos (livros, artigos científicos em PDF, bases de dados e dados brutos) em arquivos **Markdown compactos, completos e fáceis de ler para IA**, preservando o contexto e os padrões essenciais do conhecimento original.
 
-> Status: **Fase 1 em andamento**. Já existe a CLI que gera o pacote em camadas (sem condensação ainda). O escopo, o levantamento e o roadmap estão abaixo.
+> Status: as fases 1 a 4 têm código e testes. A fase 2 tem condensação extrativa; o provedor com LLM ainda não foi testado contra a API real. A fase 5 começou com um harness de benchmarks. O OCR existe como wrapper, mas ainda não foi testado com ocrmypdf real. O escopo, o levantamento e o roadmap estão abaixo.
+
+## Comandos
+
+```bash
+claude-teacher pack livro.pdf -o saida/                  # pacote em camadas
+claude-teacher pack livro.pdf -o saida/ --condense 0.3   # também gera CORE.md (30% das frases)
+claude-teacher pack dados.csv -o saida/                  # gera PATTERNS.md (CSV ou SQLite)
+claude-teacher pack escaneado.pdf -o saida/ --ocr        # OCR com OCRmyPDF, se instalado
+claude-teacher verify livro.pdf saida/                   # confere se nenhum conteúdo se perdeu
+```
+
+- `--condense` com o provedor padrão `extractive` não usa rede. Com `--provider claude`, instale `pip install -e ".[llm]"`, defina `ANTHROPIC_API_KEY` e saiba que cada seção gera uma chamada paga.
+- `CORE.md` traz a página de origem de cada frase, no formato `(p. N)`.
+- `PATTERNS.md` traz tipo, nulos, valores distintos, mínimo e máximo por coluna, e correlações fortes entre colunas numéricas.
+- `verify` compara o texto normalizado da fonte com as seções, confere as contagens do índice e detecta arquivos antigos na pasta.
+- Benchmarks: `benchmarks/README.md`.
 
 ## Uso (Fase 1)
 

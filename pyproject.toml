@@ -20,6 +20,8 @@ dependencies = [
 [project.optional-dependencies]
 # Conversão de DOCX, PPTX, XLSX, HTML e outros formatos (MarkItDown, MIT)
 office = ["markitdown>=0.1"]
+# Provedor claude para condensação (usa a API da Anthropic, cobrada por token)
+llm = ["anthropic>=0.40"]
 dev = ["pytest>=8", "reportlab>=4"]
 
 [project.scripts]
