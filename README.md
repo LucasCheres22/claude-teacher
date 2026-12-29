@@ -14,7 +14,9 @@ claude-teacher pack caminho/do/livro.pdf -o saida/ --title "Título do livro"
 
 Saída: `INDEX.md` (sumário com contagem de palavras), um arquivo por seção e `llms.txt`.
 
-Limites conhecidos: PDFs sem títulos em Markdown (`#`) viram uma seção só. O backend `--backend docling` tende a reconhecer melhor os títulos, mas ainda não foi testado neste projeto.
+Backends:
+- `markitdown` (padrão): leve. Em PDFs, não marca os títulos com `#`, então o documento vira uma seção só.
+- `docling`: mais pesado (baixa modelos na primeira execução, cerca de 2,5 min neste teste). Reconheceu os títulos e gerou uma seção por capítulo, com cabeçalhos repetidos removidos. Porém converte parágrafos em itens de lista (`- `), o que precisa ser verificado em PDFs reais.
 
 ## Problema
 
