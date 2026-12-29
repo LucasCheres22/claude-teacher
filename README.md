@@ -1,4 +1,4 @@
-# knowledge-compactor
+# teach-claude
 
 Transforma textos grandes e complexos (livros, artigos científicos em PDF, bases de dados e dados brutos) em arquivos **Markdown compactos, completos e fáceis de ler para IA**, preservando o contexto e os padrões essenciais do conhecimento original.
 
