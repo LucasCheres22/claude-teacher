@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claude-teacher"
+version = "0.1.0"
+description = "Compacta PDFs, livros, artigos e dados em Markdown completo e legível para IA, sem perder contexto."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+keywords = ["claude", "llm", "markdown", "pdf", "knowledge-base", "ai-context"]
+dependencies = []
+
+[project.optional-dependencies]
+# Conversão de PDF, DOCX, PPTX, HTML e outros formatos (MarkItDown, MIT)
+pdf = ["markitdown[pdf]>=0.1"]
+# Conversão de layout mais fiel, com tabelas e ordem de leitura (Docling, MIT). Mais pesado.
+docling = ["docling>=2"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+claude-teacher = "claude_teacher.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

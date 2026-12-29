@@ -1,0 +1,96 @@
+"""Gera o pacote de Markdown em camadas: índice, seções e llms.txt."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from pathlib import Path
+
+from claude_teacher.ingest import to_markdown
+from claude_teacher.normalize import normalize
+from claude_teacher.segment import Section, segment
+
+_FIRST_H1 = re.compile(r"^#\s+(.*\S)\s*$", re.MULTILINE)
+
+
+def pack(
+    source: str | Path,
+    out_dir: str | Path,
+    *,
+    title: str | None = None,
+    backend: str = "markitdown",
+    max_level: int = 2,
+    max_chars: int = 6000,
+) -> Path:
+    """Converte `source` em um pacote de Markdown dentro de `out_dir`.
+
+    Arquivos gerados:
+      - INDEX.md: mapa do documento, com links e contagem de palavras por seção.
+      - NN-titulo.md: uma seção por arquivo, legível sozinha.
+      - llms.txt: índice no formato llms.txt para ferramentas de IA.
+    """
+    source = Path(source)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+
+    text = normalize(to_markdown(source, backend=backend))
+    found_title, text = _take_first_title(text)
+    doc_title = title or found_title or source.stem
+    sections = segment(text, max_level=max_level, max_chars=max_chars)
+
+    files = _write_sections(out, sections)
+    _write_index(out, doc_title, source.name, sections, files)
+    _write_llms_txt(out, doc_title, sections, files)
+    return out
+
+
+def _take_first_title(text: str) -> tuple[str | None, str]:
+    """Separa o primeiro H1 (título do documento) do restante do texto."""
+    match = _FIRST_H1.search(text)
+    if not match:
+        return None, text
+    rest = (text[: match.start()] + text[match.end() :]).strip() + "\n"
+    return match.group(1).strip(), rest
+
+
+def _slugify(value: str) -> str:
+    ascii_value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_value.lower()).strip("-")
+    return slug[:60] or "secao"
+
+
+def _write_sections(out: Path, sections: list[Section]) -> list[str]:
+    names: list[str] = []
+    for number, section in enumerate(sections, start=1):
+        name = f"{number:02d}-{_slugify(section.title)}.md"
+        (out / name).write_text(f"# {section.title}\n\n{section.body}\n", encoding="utf-8")
+        names.append(name)
+    return names
+
+
+def _write_index(
+    out: Path, title: str, source_name: str, sections: list[Section], files: list[str]
+) -> None:
+    total_words = sum(s.word_count for s in sections)
+    lines = [
+        f"# {title}",
+        "",
+        f"Fonte: `{source_name}`  ",
+        f"Seções: {len(sections)} · Palavras: {total_words}",
+        "",
+        "## Sumário",
+        "",
+    ]
+    for section, name in zip(sections, files):
+        lines.append(f"- [{section.title}]({name}) · {section.word_count} palavras")
+    (out / "INDEX.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _write_llms_txt(
+    out: Path, title: str, sections: list[Section], files: list[str]
+) -> None:
+    summary = sections[0].body[:200].replace("\n", " ").strip() if sections else ""
+    lines = [f"# {title}", "", f"> {summary}", "", "## Seções", ""]
+    for section, name in zip(sections, files):
+        lines.append(f"- [{section.title}]({name})")
+    (out / "llms.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")

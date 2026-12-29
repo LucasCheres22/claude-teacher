@@ -2,7 +2,19 @@
 
 Transforma textos grandes e complexos (livros, artigos científicos em PDF, bases de dados e dados brutos) em arquivos **Markdown compactos, completos e fáceis de ler para IA**, preservando o contexto e os padrões essenciais do conhecimento original.
 
-> Status: **fase de planejamento**. Este README define o escopo, o levantamento de projetos existentes e o roadmap.
+> Status: **Fase 1 em andamento**. Já existe a CLI que gera o pacote em camadas (sem condensação ainda). O escopo, o levantamento e o roadmap estão abaixo.
+
+## Uso (Fase 1)
+
+```bash
+python -m venv .venv
+.venv/Scripts/pip install -e ".[pdf,dev]"   # Windows; no Linux/macOS use .venv/bin/pip
+claude-teacher pack caminho/do/livro.pdf -o saida/ --title "Título do livro"
+```
+
+Saída: `INDEX.md` (sumário com contagem de palavras), um arquivo por seção e `llms.txt`.
+
+Limites conhecidos: PDFs sem títulos em Markdown (`#`) viram uma seção só. O backend `--backend docling` tende a reconhecer melhor os títulos, mas ainda não foi testado neste projeto.
 
 ## Problema
 
