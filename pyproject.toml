@@ -10,14 +10,13 @@ readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 keywords = ["claude", "llm", "markdown", "pdf", "knowledge-base", "ai-context"]
-dependencies = []
+# Leve: sem PyTorch nem modelos de machine learning.
+dependencies = ["pdfminer.six>=20231228"]
 
 [project.optional-dependencies]
-# Conversão de PDF, DOCX, PPTX, HTML e outros formatos (MarkItDown, MIT)
-pdf = ["markitdown[pdf]>=0.1"]
-# Conversão de layout mais fiel, com tabelas e ordem de leitura (Docling, MIT). Mais pesado.
-docling = ["docling>=2"]
-dev = ["pytest>=8"]
+# Conversão de DOCX, PPTX, XLSX, HTML e outros formatos (MarkItDown, MIT)
+office = ["markitdown>=0.1"]
+dev = ["pytest>=8", "reportlab>=4"]
 
 [project.scripts]
 claude-teacher = "claude_teacher.cli:main"

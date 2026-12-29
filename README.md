@@ -8,15 +8,18 @@ Transforma textos grandes e complexos (livros, artigos científicos em PDF, base
 
 ```bash
 python -m venv .venv
-.venv/Scripts/pip install -e ".[pdf,dev]"   # Windows; no Linux/macOS use .venv/bin/pip
+.venv/Scripts/pip install -e ".[dev]"   # Windows; no Linux/macOS use .venv/bin/pip
 claude-teacher pack caminho/do/livro.pdf -o saida/ --title "Título do livro"
 ```
 
 Saída: `INDEX.md` (sumário com contagem de palavras), um arquivo por seção e `llms.txt`.
 
-Backends:
-- `markitdown` (padrão): leve. Em PDFs, não marca os títulos com `#`, então o documento vira uma seção só.
-- `docling`: mais pesado (baixa modelos na primeira execução, cerca de 2,5 min neste teste). Reconheceu os títulos e gerou uma seção por capítulo, com cabeçalhos repetidos removidos. Porém converte parágrafos em itens de lista (`- `), o que precisa ser verificado em PDFs reais.
+Conversão de PDF:
+- Padrão (`--backend auto`): lê o PDF com pdfminer.six (MIT) e acha títulos pelo tamanho da fonte. Sem PyTorch e sem modelos. No PDF de teste, gerou uma seção por capítulo com parágrafos limpos.
+- Limites: títulos precisam ser maiores que o corpo do texto. Cabeçalhos repetidos menos de 5 vezes não são removidos. Não há tabelas.
+- Outros formatos (DOCX, PPTX, HTML...) usam MarkItDown, instalado com `pip install -e ".[office]"`.
+
+Decisão: o Docling foi testado e descartado como dependência padrão, porque puxa o PyTorch e baixa modelos na primeira execução (cerca de 2,5 min neste teste).
 
 ## Problema
 

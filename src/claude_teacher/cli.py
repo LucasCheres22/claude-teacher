@@ -20,7 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("source", help="arquivo de entrada (.md, .txt, .pdf, .docx, ...)")
     p.add_argument("-o", "--out", required=True, help="pasta de saída")
     p.add_argument("--title", help="título do documento (padrão: primeiro título H1)")
-    p.add_argument("--backend", choices=BACKENDS, default="markitdown")
+    p.add_argument("--backend", choices=BACKENDS, default="auto")
     p.add_argument("--max-level", type=int, default=2, help="nível máximo de título que divide seções")
     p.add_argument("--max-chars", type=int, default=6000, help="tamanho máximo de cada arquivo")
 

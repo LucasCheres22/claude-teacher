@@ -18,7 +18,7 @@ def pack(
     out_dir: str | Path,
     *,
     title: str | None = None,
-    backend: str = "markitdown",
+    backend: str = "auto",
     max_level: int = 2,
     max_chars: int = 6000,
 ) -> Path:
