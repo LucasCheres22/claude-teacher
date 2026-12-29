@@ -15,8 +15,17 @@ claude-teacher pack caminho/do/livro.pdf -o saida/ --title "Título do livro"
 Saída: `INDEX.md` (sumário com contagem de palavras), um arquivo por seção e `llms.txt`.
 
 Conversão de PDF:
-- Padrão (`--backend auto`): lê o PDF com pdfminer.six (MIT) e acha títulos pelo tamanho da fonte. Sem PyTorch e sem modelos. No PDF de teste, gerou uma seção por capítulo com parágrafos limpos.
-- Limites: títulos precisam ser maiores que o corpo do texto. Cabeçalhos repetidos menos de 5 vezes não são removidos. Não há tabelas.
+- Padrão (`--backend auto`): lê o PDF com pdfminer.six (MIT), sem PyTorch e sem modelos. Ele:
+  - detecta títulos por tamanho de fonte ou por negrito em linha inteira;
+  - remove cabeçalhos e rodapés que se repetem em pelo menos metade das páginas (números de página são normalizados);
+  - converte tabelas alinhadas em tabelas Markdown.
+- Exemplo versionado: `examples/apostila-exemplo.pdf`, gerado por `examples/make_sample_pdf.py`. Produz um título `#`, capítulos `##`, subtítulos em negrito `###` e uma tabela.
+- Limites conhecidos:
+  - Texto em duas colunas alinhadas pode ser lido como tabela.
+  - A ordem de leitura segue o pdfminer, então layouts complexos podem sair embaralhados.
+  - Títulos em negrito que terminam com ponto não são detectados.
+  - Células com várias linhas quebram a tabela.
+  - Não há OCR: PDFs escaneados não têm texto para extrair.
 - Outros formatos (DOCX, PPTX, HTML...) usam MarkItDown, instalado com `pip install -e ".[office]"`.
 
 Decisão: o Docling foi testado e descartado como dependência padrão, porque puxa o PyTorch e baixa modelos na primeira execução (cerca de 2,5 min neste teste).

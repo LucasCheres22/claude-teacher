@@ -1,93 +1,243 @@
-"""Conversão de PDF para Markdown usando o tamanho da fonte para achar títulos.
+"""Conversão de PDF para Markdown, sem modelos de machine learning.
 
-Usa pdfminer.six (MIT), sem modelos de machine learning. O texto que a fonte
-corpo predominante no documento vira parágrafo; linhas com fonte maior
-viram títulos (`#` ou `##`). Não é tão preciso quanto um modelo de layout,
-mas funciona em PDFs comuns de livros e apostilas sem PyTorch.
+Usa pdfminer.six (MIT). Para cada linha de texto, guarda o tamanho da fonte,
+se está em negrito e a posição. A partir daí:
+
+- títulos: linhas maiores que o corpo do texto, ou em negrito e curtas;
+- cabeçalhos e rodapés: textos que se repetem em quase todas as páginas,
+  com números normalizados (cabeçalho com "Página 3" conta como o mesmo);
+- tabelas: três ou mais linhas seguidas com colunas alinhadas.
+
+Limitações: colunas alinhadas sem serem tabelas (como texto em duas colunas)
+podem ser lidas como tabela; a ordem de leitura segue a ordem do pdfminer.
 """
 
 from __future__ import annotations
 
-from collections import Counter
+import math
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
 from pdfminer.high_level import extract_pages
 from pdfminer.layout import LTChar, LTTextContainer, LTTextLine
 
 HEADING_RATIO = 1.15  # fonte pelo menos 15% maior que o corpo vira título
-LEVEL_ONE_RATIO = 1.5  # fonte 50% maior que o corpo vira título de nível 1
+TITLE_RATIO = 1.5  # título do documento: fonte 50% maior que o corpo, na primeira página
 MAX_HEADING_CHARS = 120
+MAX_RUNNING_CHARS = 120
+ROW_TOLERANCE = 2.0  # pontos de diferença vertical para estar na mesma linha da tabela
+COLUMN_TOLERANCE = 8.0  # pontos de diferença horizontal para estar na mesma coluna
+MIN_TABLE_ROWS = 3
+
+_BOLD = re.compile(r"bold|black|heavy|semibold", re.IGNORECASE)
+_NUMBERED = re.compile(r"^(\d+(?:\.\d+)*)\.?\s+\S")
+_PAGE_NUMBER = re.compile(r"^\s*(?:p[áa]gina\s+)?\d+\s*(?:/\s*\d+)?\s*$", re.IGNORECASE)
+
+
+@dataclass
+class _Line:
+    page: int
+    box: int
+    text: str
+    size: float
+    bold: bool
+    x0: float
+    y0: float
 
 
 def pdf_to_markdown(path: str | Path) -> str:
-    lines = list(_iter_lines(Path(path)))
+    lines, n_pages = _read_lines(Path(path))
+    lines = _drop_running_text(lines, n_pages)
     if not lines:
         return ""
 
-    body_size = _body_size(lines)
-    paragraphs: list[str] = []
+    body = _body_size(lines)
+    title_index = _title_index(lines, body)
+    tables = _find_tables(lines)
+    consumed = {i for _, cells in tables.values() for i in cells}
+
+    blocks: list[str] = []
     buffer: list[str] = []
+    last_key: tuple[int, int] | None = None
 
     def flush() -> None:
         if buffer:
-            paragraphs.append("\n".join(buffer))
+            blocks.append("\n".join(buffer))
             buffer.clear()
 
-    for box_id, text, size in lines:
-        if box_id is None:  # separador de bloco
+    for index, line in enumerate(lines):
+        if index in tables:
             flush()
+            blocks.append(tables[index][0])
             continue
-        if _is_heading(text, size, body_size):
+        if index in consumed:
+            continue
+
+        key = (line.page, line.box)
+        if key != last_key:
             flush()
-            level = "#" if size >= body_size * LEVEL_ONE_RATIO else "##"
-            paragraphs.append(f"{level} {text}")
+            last_key = key
+
+        if index == title_index:
+            flush()
+            blocks.append(f"# {line.text}")
+            continue
+
+        level = _heading_level(line, body)
+        if level:
+            flush()
+            blocks.append(f"{'#' * level} {line.text}")
         else:
-            buffer.append(text)
+            buffer.append(line.text)
     flush()
 
-    return "\n\n".join(paragraphs) + "\n"
+    return "\n\n".join(blocks) + "\n"
 
 
-def _iter_lines(path: Path):
-    """Gera (id_do_bloco, texto, tamanho_da_fonte). Um bloco nulo marca a quebra de bloco."""
-    block = 0
-    for page in extract_pages(str(path)):
+def _read_lines(path: Path) -> tuple[list[_Line], int]:
+    lines: list[_Line] = []
+    n_pages = 0
+    box = 0
+    for page_number, page in enumerate(extract_pages(str(path)), start=1):
+        n_pages = page_number
         for element in page:
             if not isinstance(element, LTTextContainer):
                 continue
-            block += 1
+            box += 1
             for line in element:
                 if not isinstance(line, LTTextLine):
                     continue
+                chars = [c for c in line if isinstance(c, LTChar) and c.get_text().strip()]
                 text = " ".join(line.get_text().split())
-                if not text:
+                if not chars or not text or _PAGE_NUMBER.match(text):
                     continue
-                yield block, text, _line_size(line)
-        block += 1
-        yield None, "", 0.0
+                lines.append(
+                    _Line(
+                        page=page_number,
+                        box=box,
+                        text=text,
+                        size=max(round(c.size, 1) for c in chars),
+                        bold=all(_BOLD.search(c.fontname) for c in chars),
+                        x0=min(c.x0 for c in chars),
+                        y0=line.y0,
+                    )
+                )
+    return lines, n_pages
 
 
-def _line_size(line: LTTextLine) -> float:
-    sizes = Counter(
-        round(char.size, 1)
-        for char in line
-        if isinstance(char, LTChar) and char.get_text().strip()
-    )
-    return max(sizes) if sizes else 0.0
+def _key(text: str) -> str:
+    return re.sub(r"\d+", "#", text.lower()).strip()
 
 
-def _body_size(lines: list[tuple]) -> float:
+def _drop_running_text(lines: list[_Line], n_pages: int) -> list[_Line]:
+    """Remove cabeçalhos e rodapés que aparecem em pelo menos metade das páginas."""
+    if n_pages < 3:
+        return lines
+
+    pages_by_key: defaultdict[str, set[int]] = defaultdict(set)
+    for line in lines:
+        if len(line.text) <= MAX_RUNNING_CHARS:
+            pages_by_key[_key(line.text)].add(line.page)
+
+    threshold = max(2, math.ceil(n_pages * 0.5))
+    repeated = {key for key, pages in pages_by_key.items() if len(pages) >= threshold}
+    return [
+        line
+        for line in lines
+        if not (len(line.text) <= MAX_RUNNING_CHARS and _key(line.text) in repeated)
+    ]
+
+
+def _body_size(lines: list[_Line]) -> float:
     """Tamanho mais comum do texto, ponderado pelo número de caracteres."""
     weights: Counter[float] = Counter()
-    for block, text, size in lines:
-        if block is not None:
-            weights[size] += len(text)
+    for line in lines:
+        weights[line.size] += len(line.text)
     return weights.most_common(1)[0][0] if weights else 0.0
 
 
-def _is_heading(text: str, size: float, body_size: float) -> bool:
-    return (
-        body_size > 0
-        and size >= body_size * HEADING_RATIO
-        and len(text) <= MAX_HEADING_CHARS
+def _title_index(lines: list[_Line], body: float) -> int | None:
+    """Índice da linha que é o título do documento: a maior fonte, na primeira página."""
+    best: int | None = None
+    for index, line in enumerate(lines):
+        if line.page != 1 or len(line.text) > MAX_HEADING_CHARS:
+            continue
+        if body and line.size >= body * TITLE_RATIO:
+            if best is None or line.size > lines[best].size:
+                best = index
+    return best
+
+
+def _heading_level(line: _Line, body: float) -> int | None:
+    if len(line.text) > MAX_HEADING_CHARS or line.text.endswith((".", ";")):
+        return None
+    if body and line.size >= body * HEADING_RATIO:
+        return 2
+    if line.bold:
+        match = _NUMBERED.match(line.text)
+        return 3 if match and "." in match.group(1) else 2
+    return None
+
+
+def _find_tables(lines: list[_Line]) -> dict[int, tuple[str, list[int]]]:
+    """Acha tabelas: linhas seguidas com o mesmo número de colunas alinhadas.
+
+    Retorna {índice da primeira linha da tabela: (markdown, índices das células)}.
+    """
+    tables: dict[int, tuple[str, list[int]]] = {}
+    by_page: defaultdict[int, list[int]] = defaultdict(list)
+    for index, line in enumerate(lines):
+        by_page[line.page].append(index)
+
+    for indices in by_page.values():
+        rows = _group_rows(lines, indices)
+        i = 0
+        while i < len(rows):
+            j = i
+            if len(rows[i]) >= 2:
+                while j + 1 < len(rows) and _aligned(lines, rows[j], rows[j + 1]):
+                    j += 1
+            if j - i + 1 >= MIN_TABLE_ROWS:
+                table_rows = rows[i : j + 1]
+                cells = [index for row in table_rows for index in row]
+                texts = [[lines[index].text for index in row] for row in table_rows]
+                tables[min(cells)] = (_table_markdown(texts), cells)
+                i = j + 1
+            else:
+                i += 1
+    return tables
+
+
+def _group_rows(lines: list[_Line], indices: list[int]) -> list[list[int]]:
+    rows: list[list[int]] = []
+    for index in sorted(indices, key=lambda i: -lines[i].y0):
+        if rows and abs(lines[rows[-1][0]].y0 - lines[index].y0) <= ROW_TOLERANCE:
+            rows[-1].append(index)
+        else:
+            rows.append([index])
+    for row in rows:
+        row.sort(key=lambda i: lines[i].x0)
+    return rows
+
+
+def _aligned(lines: list[_Line], row_a: list[int], row_b: list[int]) -> bool:
+    if len(row_a) < 2 or len(row_a) != len(row_b):
+        return False
+    return all(
+        abs(lines[a].x0 - lines[b].x0) <= COLUMN_TOLERANCE for a, b in zip(row_a, row_b)
     )
+
+
+def _table_markdown(rows: list[list[str]]) -> str:
+    width = max(len(row) for row in rows)
+    padded = [[_cell(c) for c in row] + [""] * (width - len(row)) for row in rows]
+    header = "| " + " | ".join(padded[0]) + " |"
+    separator = "| " + " | ".join(["---"] * width) + " |"
+    body = ["| " + " | ".join(row) + " |" for row in padded[1:]]
+    return "\n".join([header, separator, *body])
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|")
