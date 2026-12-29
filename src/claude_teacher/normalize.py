@@ -1,41 +1,32 @@
-"""Limpeza do Markdown bruto: ruído de PDF sem tirar conteúdo.
+"""Limpeza leve do Markdown: quebras de linha de PDF e espaços excessivos.
 
-Remove números de página, cabeçalhos e rodapés que se repetem, junta palavras
-quebradas por hífen no fim da linha e colapsa linhas em branco excessivas.
+Não remove linhas com base em repetição nem em aparência: uma linha só com
+números ou uma palavra repetida pode ser dado. Cabeçalhos, rodapés e números
+de página são tratados em `pdf_layout`, onde a posição na página é conhecida.
 """
 
 from __future__ import annotations
 
 import re
-from collections import Counter
 
-_PAGE_NUMBER = re.compile(r"^\s*(?:p[áa]gina\s+)?\d+\s*(?:/\s*\d+)?\s*$", re.IGNORECASE)
-_HYPHEN_BREAK = re.compile(r"([a-zà-ÿ])-\n([a-zà-ÿ])")
-_MARKUP_START = ("#", "|", "-", "*", "+", ">", "`", "<")
+# Hífen no fim da linha. Se o fragmento seguinte é uma palavra minúscula de
+# pelo menos 3 letras, o hífen foi quebra de palavra e é removido ("conheci-\nmento").
+# Caso contrário é um hífen de composto e fica ("Kolmogorov-\nArnold", "Student-\nt").
+_HYPHEN_BREAK = re.compile(r"([A-Za-zà-ÿ]+)-\n([A-Za-zà-ÿ]+)")
 
 
-def normalize(text: str, repeat_threshold: int = 5, max_repeat_len: int = 80) -> str:
-    """Devolve o texto limpo, pronto para segmentação."""
+def _join_hyphen(match: re.Match[str]) -> str:
+    first, second = match.group(1), match.group(2)
+    if len(first) >= 3 and second.islower() and len(second) >= 3:
+        return first + second
+    return f"{first}-{second}"
+
+
+def normalize(text: str) -> str:
+    """Devolve o texto com quebras de linha unificadas e linhas em branco contidas."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _HYPHEN_BREAK.sub(_join_hyphen, text)
     lines = [line.rstrip() for line in text.split("\n")]
-    lines = [line for line in lines if not _PAGE_NUMBER.match(line)]
-    lines = _drop_running_headers(lines, repeat_threshold, max_repeat_len)
-
     text = "\n".join(lines)
-    text = _HYPHEN_BREAK.sub(r"\1\2", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip() + "\n"
-
-
-def _drop_running_headers(lines: list[str], threshold: int, max_len: int) -> list[str]:
-    """Remove linhas curtas e idênticas que aparecem muitas vezes (cabeçalhos/rodapés).
-
-    Linhas com sintaxe Markdown (títulos, tabelas, listas, código) nunca são removidas.
-    """
-    candidates = Counter(
-        line.strip()
-        for line in lines
-        if 0 < len(line.strip()) <= max_len and not line.lstrip().startswith(_MARKUP_START)
-    )
-    repeated = {text for text, count in candidates.items() if count >= threshold}
-    return [line for line in lines if line.strip() not in repeated]

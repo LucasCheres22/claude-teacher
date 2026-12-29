@@ -12,6 +12,8 @@ from claude_teacher.segment import Section, segment
 from claude_teacher.tokens import count_tokens, tokenizer_name
 
 _FIRST_H1 = re.compile(r"^#\s+(.*\S)\s*$", re.MULTILINE)
+_GENERATED = re.compile(r"^\d{2}-.*\.md$")
+_INDEX_FILES = ("INDEX.md", "llms.txt")
 
 
 def pack(
@@ -22,23 +24,31 @@ def pack(
     backend: str = "auto",
     max_level: int = 2,
     max_chars: int = 6000,
+    min_words: int = 0,
 ) -> Path:
     """Converte `source` em um pacote de Markdown dentro de `out_dir`.
 
     Arquivos gerados:
-      - INDEX.md: mapa do documento, com links e contagem de palavras por seção.
+      - INDEX.md: mapa do documento, com links, palavras e tokens por seção.
       - NN-titulo.md: uma seção por arquivo, legível sozinha.
       - llms.txt: índice no formato llms.txt para ferramentas de IA.
+
+    Antes de escrever, remove os arquivos gerados por uma execução anterior
+    (NN-*.md, INDEX.md e llms.txt), para não deixar seções órfãs na pasta.
     """
     source = Path(source)
     out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
 
     text = normalize(to_markdown(source, backend=backend))
     found_title, text = _take_first_title(text)
-    doc_title = title or found_title or source.stem
-    sections = segment(text, max_level=max_level, max_chars=max_chars)
+    if not text.strip():
+        raise ValueError(f"A fonte não tem texto utilizável: {source.name}")
 
+    doc_title = title or found_title or source.stem
+    sections = segment(text, max_level=max_level, max_chars=max_chars, min_words=min_words)
+
+    out.mkdir(parents=True, exist_ok=True)
+    _clean_previous_output(out)
     files = _write_sections(out, sections)
     _write_index(out, doc_title, source.name, sections, files)
     _write_llms_txt(out, doc_title, sections, files)
@@ -52,6 +62,12 @@ def _take_first_title(text: str) -> tuple[str | None, str]:
         return None, text
     rest = (text[: match.start()] + text[match.end() :]).strip() + "\n"
     return match.group(1).strip(), rest
+
+
+def _clean_previous_output(out: Path) -> None:
+    for path in out.iterdir():
+        if path.is_file() and (_GENERATED.match(path.name) or path.name in _INDEX_FILES):
+            path.unlink()
 
 
 def _slugify(value: str) -> str:

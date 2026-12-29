@@ -37,14 +37,16 @@ def test_body_paragraphs_are_kept(example_md):
     assert "A moda é o valor que aparece" in example_md
 
 
-def test_empty_pdf_returns_empty_text(tmp_path):
+def test_pdf_without_text_raises_clear_error(tmp_path):
     from reportlab.pdfgen import canvas
 
     pdf = tmp_path / "vazio.pdf"
     c = canvas.Canvas(str(pdf))
+    c.rect(72, 72, 200, 200, fill=1)  # página sem texto, como um escaneado
     c.showPage()
     c.save()
-    assert pdf_to_markdown(pdf).strip() == ""
+    with pytest.raises(ValueError, match="não tem texto extraível"):
+        pdf_to_markdown(pdf)
 
 
 def test_bordered_table_is_read_by_pdfplumber(tmp_path):

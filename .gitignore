@@ -4,3 +4,16 @@ __pycache__/
 dist/
 build/
 .pytest_cache/
+
+# Arquivos de saída e locais
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+saida/
+out/
+*.egg-info/

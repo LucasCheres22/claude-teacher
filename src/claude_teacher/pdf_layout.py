@@ -21,12 +21,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pdfminer.high_level import extract_pages
-from pdfminer.layout import LTChar, LTTextContainer, LTTextLine
+from pdfminer.layout import LTChar, LTTextContainer, LTTextLine, LTTextLineVertical
+from pdfminer.pdfdocument import PDFEncryptionError, PDFPasswordIncorrect
 
 HEADING_RATIO = 1.15  # fonte pelo menos 15% maior que o corpo vira título
 TITLE_RATIO = 1.5  # título do documento: fonte 50% maior que o corpo, na primeira página
 MAX_HEADING_CHARS = 120
 MAX_RUNNING_CHARS = 120
+TOP_MARGIN = 0.90  # cabeçalho: 10% superiores da página; rodapé: 10% inferiores
 ROW_TOLERANCE = 2.0  # pontos de diferença vertical para estar na mesma linha da tabela
 COLUMN_TOLERANCE = 8.0  # pontos de diferença horizontal para estar na mesma coluna
 MIN_TABLE_ROWS = 3
@@ -45,10 +47,16 @@ class _Line:
     bold: bool
     x0: float
     y0: float
+    in_margin: bool  # no cabeçalho ou rodapé da página (única região que pode ser cabeçalho)
 
 
 def pdf_to_markdown(path: str | Path) -> str:
     lines, n_pages = _read_lines(Path(path))
+    if not lines:
+        raise ValueError(
+            "O PDF não tem texto extraível (pode ser escaneado). "
+            "OCR não é suportado nesta versão: aplique OCR antes, por exemplo com OCRmyPDF."
+        )
     lines = _drop_running_text(lines, n_pages)
     if not lines:
         return ""
@@ -102,18 +110,28 @@ def _read_lines(path: Path) -> tuple[list[_Line], int]:
     lines: list[_Line] = []
     n_pages = 0
     box = 0
-    for page_number, page in enumerate(extract_pages(str(path)), start=1):
+    try:
+        pages = list(extract_pages(str(path)))
+    except PDFPasswordIncorrect as exc:
+        raise ValueError("O PDF está protegido por senha; remova a proteção antes de converter.") from exc
+    except PDFEncryptionError as exc:
+        raise ValueError(f"O PDF usa criptografia que não é suportada: {exc}") from exc
+
+    for page_number, page in enumerate(pages, start=1):
         n_pages = page_number
+        height = float(page.height)
         for element in page:
             if not isinstance(element, LTTextContainer):
                 continue
             box += 1
             for line in element:
-                if not isinstance(line, LTTextLine):
+                # Texto vertical (laterais de arXiv, por exemplo) vira letras soltas: ignorar.
+                if not isinstance(line, LTTextLine) or isinstance(line, LTTextLineVertical):
                     continue
                 chars = [c for c in line if isinstance(c, LTChar) and c.get_text().strip()]
                 text = " ".join(line.get_text().split())
-                if not chars or not text or _PAGE_NUMBER.match(text):
+                # Uma letra sozinha é quase sempre ruído de layout, não título nem dado.
+                if not chars or len(text) <= 1 or _PAGE_NUMBER.match(text):
                     continue
                 lines.append(
                     _Line(
@@ -124,13 +142,16 @@ def _read_lines(path: Path) -> tuple[list[_Line], int]:
                         bold=all(_BOLD.search(c.fontname) for c in chars),
                         x0=min(c.x0 for c in chars),
                         y0=line.y0,
+                        in_margin=line.y0 >= height * TOP_MARGIN
+                        or line.y0 <= height * (1 - TOP_MARGIN),
                     )
                 )
     return lines, n_pages
 
 
 def _key(text: str) -> str:
-    return re.sub(r"\d+", "#", text.lower()).strip()
+    """Chave de comparação exata (sem trocar números: "Questão 1" e "Questão 2" são diferentes)."""
+    return " ".join(text.lower().split())
 
 
 def _drop_running_text(lines: list[_Line], n_pages: int) -> list[_Line]:
@@ -140,7 +161,7 @@ def _drop_running_text(lines: list[_Line], n_pages: int) -> list[_Line]:
 
     pages_by_key: defaultdict[str, set[int]] = defaultdict(set)
     for line in lines:
-        if len(line.text) <= MAX_RUNNING_CHARS:
+        if line.in_margin and len(line.text) <= MAX_RUNNING_CHARS:
             pages_by_key[_key(line.text)].add(line.page)
 
     threshold = max(2, math.ceil(n_pages * 0.5))
@@ -148,7 +169,11 @@ def _drop_running_text(lines: list[_Line], n_pages: int) -> list[_Line]:
     return [
         line
         for line in lines
-        if not (len(line.text) <= MAX_RUNNING_CHARS and _key(line.text) in repeated)
+        if not (
+            line.in_margin
+            and len(line.text) <= MAX_RUNNING_CHARS
+            and _key(line.text) in repeated
+        )
     ]
 
 

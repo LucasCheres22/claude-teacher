@@ -1,29 +1,27 @@
 from claude_teacher.normalize import normalize
 
 
-def test_removes_page_numbers():
-    text = "Texto um.\n\n12\n\nTexto dois.\n\nPágina 3 / 40\n"
-    result = normalize(text)
-    assert "Texto um." in result and "Texto dois." in result
-    assert "12" not in result.split()
-    assert "40" not in result
+def test_keeps_numeric_data_lines():
+    text = "\n".join(["0", "7", "0", "7", "0", "7"])
+    assert normalize(text).split() == ["0", "7", "0", "7", "0", "7"]
 
 
-def test_removes_repeated_running_header():
-    header = "Manual de Estudo Avançado"
-    text = "\n".join(f"{header}\n\nParágrafo {i}.\n" for i in range(6))
-    result = normalize(text)
-    assert header not in result
-    assert "Parágrafo 0." in result and "Parágrafo 5." in result
+def test_keeps_repeated_short_lines():
+    text = "\n".join(["Sim"] * 6)
+    assert normalize(text).split() == ["Sim"] * 6
 
 
-def test_keeps_markdown_lines_even_if_repeated():
-    text = "\n".join(["- item"] * 6)
-    assert normalize(text).count("- item") == 6
-
-
-def test_joins_hyphenated_line_breaks():
+def test_joins_hyphenated_lowercase_fragments():
     assert "conhecimento" in normalize("conheci-\nmento acumulado")
+
+
+def test_keeps_hyphen_before_single_letter_fragment():
+    # "Student-t" é um termo técnico; não pode virar "Studentt"
+    assert "Student-t" in normalize("the Student-\nt process")
+
+
+def test_keeps_hyphen_before_capitalized_fragment():
+    assert "Kolmogorov-" in normalize("Kolmogorov-\nArnold networks")
 
 
 def test_collapses_blank_lines():

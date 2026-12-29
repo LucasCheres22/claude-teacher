@@ -23,6 +23,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--backend", choices=BACKENDS, default="auto")
     p.add_argument("--max-level", type=int, default=2, help="nível máximo de título que divide seções")
     p.add_argument("--max-chars", type=int, default=6000, help="tamanho máximo de cada arquivo")
+    p.add_argument(
+        "--min-words",
+        type=int,
+        default=30,
+        help="seções menores que isso viram subtítulo da seção anterior (0 desliga)",
+    )
 
     args = parser.parse_args(argv)
     try:
@@ -33,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
             backend=args.backend,
             max_level=args.max_level,
             max_chars=args.max_chars,
+            min_words=args.min_words,
         )
     except (FileNotFoundError, ImportError, ValueError) as exc:
         print(f"erro: {exc}", file=sys.stderr)

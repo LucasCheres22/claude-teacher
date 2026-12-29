@@ -14,18 +14,30 @@ claude-teacher pack caminho/do/livro.pdf -o saida/ --title "Título do livro"
 
 Saída: `INDEX.md` (sumário com contagem de palavras), um arquivo por seção e `llms.txt`.
 
-Conversão de PDF:
-- Padrão (`--backend auto`): lê o PDF com pdfminer.six (MIT), sem PyTorch e sem modelos. Ele:
-  - detecta títulos por tamanho de fonte ou por negrito em linha inteira;
-  - remove cabeçalhos e rodapés que se repetem em pelo menos metade das páginas (números de página são normalizados);
-  - converte tabelas alinhadas em tabelas Markdown.
+Conversão de PDF (padrão `--backend auto`, pdfminer.six, sem PyTorch e sem modelos):
+  - títulos por tamanho de fonte ou por negrito em linha inteira; numeração (`1.`, `1.1`) define o nível;
+  - cabeçalhos e rodapés: só são removidos quando estão nas margens da página (10% superiores ou inferiores) e se repetem, com texto idêntico, em pelo menos metade das páginas. Perguntas repetidas no meio da página são preservadas;
+  - números de página ("3", "Página 3 / 40") são removidos;
+  - texto vertical (laterais de arXiv, marcas d'água) e letras isoladas são ignorados;
+  - tabelas com linhas de grade vêm do pdfplumber; tabelas sem bordas, do nosso detector de alinhamento.
+
+Entradas de texto:
+  - `.md` e `.txt` aceitam UTF-8 (com ou sem BOM) e cp1252. Não removemos linhas por repetição: um dado repetido pode ser informação.
+  - Um código dentro de bloco cercado por ``` não gera seções, mesmo que tenha linhas que começam com `#`.
+
+Pacote:
+  - Antes de gerar, a pasta de saída é limpa dos arquivos gerados por uma execução anterior (`NN-*.md`, `INDEX.md`, `llms.txt`).
+  - Fonte sem texto utilizável ou PDF sem texto (escaneado) sai com erro e código 1, em vez de gerar um pacote vazio.
+  - `--min-words` (padrão 30 na CLI): seções menores que isso viram um subtítulo `####` da seção anterior, em vez de um arquivo próprio. Evita centenas de arquivos com rótulos curtos, como sigla de centro ou "Year" em tabela.
 - Exemplo versionado: `examples/apostila-exemplo.pdf`, gerado por `examples/make_sample_pdf.py`. Produz um título `#`, capítulos `##`, subtítulos em negrito `###` e uma tabela.
 - Limites conhecidos:
+  - Não há OCR: PDFs escaneados dão erro. Aplique OCR antes (por exemplo, [OCRmyPDF](https://github.com/ocrmypdf/OCRmyPDF)).
+  - PDFs protegidos por senha dão erro; a CLI não tenta quebrar a proteção.
   - Texto em duas colunas alinhadas pode ser lido como tabela.
   - A ordem de leitura segue o pdfminer, então layouts complexos podem sair embaralhados.
   - Títulos em negrito que terminam com ponto não são detectados.
   - Células com várias linhas quebram a tabela.
-  - Não há OCR: PDFs escaneados não têm texto para extrair.
+  - Numeração de cabeçalho que muda de página para página (ex.: "Capítulo 3 · Apostila") não é removida, porque só repetições exatas contam.
 - Outros formatos (DOCX, PPTX, HTML...) usam MarkItDown, instalado com `pip install -e ".[office]"`.
 
 Dependências novas, todas MIT:
@@ -49,7 +61,7 @@ Gerar, a partir de uma fonte, um pacote de Markdown em camadas:
 3. Arquivos por seção ou tema, com resumo hierárquico e detalhes sob demanda.
 4. `PATTERNS.md` (para dados): padrões, distribuições e relações detectadas.
 
-Princípios: nada importante sai sem rastreio para a origem, e cada camada pode ser lida sozinha.
+Princípios: cada camada pode ser lida sozinha. Rastreio para a página de origem é objetivo, mas **ainda não está implementado**.
 
 ## Levantamento de projetos existentes
 
@@ -86,7 +98,7 @@ fonte (PDF, livro, artigo, CSV, SQL)
   -> condensação    (resumo hierárquico por seção, fatos com referência de origem)
   -> padrões        (ydata-profiling para dados; extração de conceitos para texto)
   -> empacotamento  (INDEX.md, CORE.md, arquivos temáticos, llms.txt)
-  -> verificação    (cobertura: cada seção do original tem representação no pacote)
+  -> verificação    (planejado: nenhum conteúdo do original some no pacote)
 ```
 
 ## Roadmap
@@ -106,4 +118,4 @@ fonte (PDF, livro, artigo, CSV, SQL)
 
 ## Contribuir
 
-Ainda não há código. Ideias, casos de uso e conjuntos de documentos de teste são bem-vindos nas issues, quando o repositório for publicado.
+O código está em `src/` e os testes em `tests/` (`python -m pytest`). Ideias, casos de uso e PDFs de teste com licença aberta são bem-vindos nas issues.
