@@ -71,6 +71,7 @@ def pdf_to_markdown(path: str | Path) -> str:
     blocks: list[str] = []
     buffer: list[str] = []
     last_key: tuple[int, int] | None = None
+    last_page = 1  # a página 1 não recebe âncora: é o padrão para quem lê o texto
 
     def flush() -> None:
         if buffer:
@@ -89,6 +90,10 @@ def pdf_to_markdown(path: str | Path) -> str:
         if key != last_key:
             flush()
             last_key = key
+        if line.page != last_page:
+            flush()
+            blocks.append(f"<!-- p:{line.page} -->")
+            last_page = line.page
 
         if index == title_index:
             flush()

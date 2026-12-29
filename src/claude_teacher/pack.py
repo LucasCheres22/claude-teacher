@@ -6,6 +6,7 @@ import re
 import unicodedata
 from pathlib import Path
 
+from claude_teacher.condense import ClaudeProvider, condense_sections
 from claude_teacher.ingest import to_markdown
 from claude_teacher.normalize import normalize
 from claude_teacher.segment import Section, segment
@@ -13,7 +14,7 @@ from claude_teacher.tokens import count_tokens, tokenizer_name
 
 _FIRST_H1 = re.compile(r"^#\s+(.*\S)\s*$", re.MULTILINE)
 _GENERATED = re.compile(r"^\d{2}-.*\.md$")
-_INDEX_FILES = ("INDEX.md", "llms.txt")
+_INDEX_FILES = ("INDEX.md", "llms.txt", "CORE.md")
 
 
 def pack(
@@ -25,6 +26,8 @@ def pack(
     max_level: int = 2,
     max_chars: int = 6000,
     min_words: int = 0,
+    condense_ratio: float | None = None,
+    provider: str = "extractive",
 ) -> Path:
     """Converte `source` em um pacote de Markdown dentro de `out_dir`.
 
@@ -52,6 +55,10 @@ def pack(
     files = _write_sections(out, sections)
     _write_index(out, doc_title, source.name, sections, files)
     _write_llms_txt(out, doc_title, sections, files)
+    if condense_ratio is not None:
+        core_provider = None if provider == "extractive" else ClaudeProvider()
+        core = condense_sections(sections, condense_ratio, core_provider)
+        (out / "CORE.md").write_text(core, encoding="utf-8")
     return out
 
 

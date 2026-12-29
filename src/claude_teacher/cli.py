@@ -29,6 +29,18 @@ def main(argv: list[str] | None = None) -> int:
         default=30,
         help="seções menores que isso viram subtítulo da seção anterior (0 desliga)",
     )
+    p.add_argument(
+        "--condense",
+        type=float,
+        metavar="RATIO",
+        help="gera CORE.md mantendo essa fração de frases por seção (ex.: 0.3)",
+    )
+    p.add_argument(
+        "--provider",
+        choices=("extractive", "claude"),
+        default="extractive",
+        help="extractive (padrão, sem rede) ou claude (usa a API da Anthropic, paga)",
+    )
 
     args = parser.parse_args(argv)
     try:
@@ -40,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
             max_level=args.max_level,
             max_chars=args.max_chars,
             min_words=args.min_words,
+            condense_ratio=args.condense,
+            provider=args.provider,
         )
     except (FileNotFoundError, ImportError, ValueError) as exc:
         print(f"erro: {exc}", file=sys.stderr)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+PAGE_MARK = re.compile(r"<!--\s*p:(\d+)\s*-->")
 _HEADING = re.compile(r"^(#{1,6})[ \t]+(.*\S)[ \t]*$", re.MULTILINE)
 _FENCE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.MULTILINE | re.DOTALL)
 
@@ -16,7 +17,7 @@ class Section:
 
     @property
     def word_count(self) -> int:
-        return len(self.body.split())
+        return len(PAGE_MARK.sub(" ", self.body).split())
 
 
 def segment(
