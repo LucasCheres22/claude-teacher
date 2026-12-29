@@ -45,3 +45,28 @@ def test_empty_pdf_returns_empty_text(tmp_path):
     c.showPage()
     c.save()
     assert pdf_to_markdown(pdf).strip() == ""
+
+
+def test_bordered_table_is_read_by_pdfplumber(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    pdf = tmp_path / "grade.pdf"
+    c = canvas.Canvas(str(pdf))
+    xs = [72, 200, 330, 460]
+    tops = [712, 684, 656, 628]
+    for top in tops:
+        c.line(xs[0], top, xs[-1], top)
+    for x in xs:
+        c.line(x, tops[0], x, tops[-1])
+    c.setFont("Helvetica", 11)
+    rows = [("Aluno", "Prova 1", "Prova 2"), ("Ana", "7,5", "8,0"), ("Bruno", "6,0", "7,0")]
+    for r, row in enumerate(rows):
+        baseline = tops[r] - 16
+        for x, cell in zip([80, 208, 338], row):
+            c.drawString(x, baseline, cell)
+    c.showPage()
+    c.save()
+
+    md = pdf_to_markdown(pdf)
+    assert "| Aluno | Prova 1 | Prova 2 |" in md
+    assert "| Bruno | 6,0 | 7,0 |" in md

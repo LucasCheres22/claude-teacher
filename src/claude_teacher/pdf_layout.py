@@ -55,7 +55,9 @@ def pdf_to_markdown(path: str | Path) -> str:
 
     body = _body_size(lines)
     title_index = _title_index(lines, body)
-    tables = _find_tables(lines)
+    tables = _bordered_tables(Path(path), lines)
+    used = {i for _, cells in tables.values() for i in cells}
+    tables.update(_find_tables(lines, exclude=used))
     consumed = {i for _, cells in tables.values() for i in cells}
 
     blocks: list[str] = []
@@ -181,15 +183,56 @@ def _heading_level(line: _Line, body: float) -> int | None:
     return None
 
 
-def _find_tables(lines: list[_Line]) -> dict[int, tuple[str, list[int]]]:
-    """Acha tabelas: linhas seguidas com o mesmo número de colunas alinhadas.
+def _bordered_tables(path: Path, lines: list[_Line]) -> dict[int, tuple[str, list[int]]]:
+    """Tabelas com linhas de grade, lidas pelo pdfplumber (estratégia 'lines').
+
+    Só usamos esta estratégia: a de 'text' do pdfplumber confunde texto corrido com tabela.
+    """
+    import pdfplumber
+
+    tables: dict[int, tuple[str, list[int]]] = {}
+    with pdfplumber.open(path) as pdf:
+        for page_number, page in enumerate(pdf.pages, start=1):
+            height = float(page.height)
+            for table in page.find_tables(
+                {"vertical_strategy": "lines", "horizontal_strategy": "lines"}
+            ):
+                rows = [
+                    [_plain(cell) for cell in row] for row in (table.extract() or [])
+                ]
+                if len(rows) < 2 or max(len(r) for r in rows) < 2:
+                    continue
+                x0, top, x1, bottom = table.bbox
+                y_low, y_high = height - bottom, height - top
+                cells = [
+                    i
+                    for i, line in enumerate(lines)
+                    if line.page == page_number
+                    and x0 <= line.x0 <= x1
+                    and y_low <= line.y0 <= y_high
+                ]
+                if cells:
+                    tables[min(cells)] = (_table_markdown(rows), cells)
+    return tables
+
+
+def _plain(cell: str | None) -> str:
+    return " ".join((cell or "").split())
+
+
+def _find_tables(
+    lines: list[_Line], exclude: set[int] | None = None
+) -> dict[int, tuple[str, list[int]]]:
+    """Acha tabelas sem bordas: linhas seguidas com colunas alinhadas.
 
     Retorna {índice da primeira linha da tabela: (markdown, índices das células)}.
     """
+    exclude = exclude or set()
     tables: dict[int, tuple[str, list[int]]] = {}
     by_page: defaultdict[int, list[int]] = defaultdict(list)
     for index, line in enumerate(lines):
-        by_page[line.page].append(index)
+        if index not in exclude:
+            by_page[line.page].append(index)
 
     for indices in by_page.values():
         rows = _group_rows(lines, indices)

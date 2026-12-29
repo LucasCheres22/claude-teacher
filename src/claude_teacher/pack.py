@@ -9,6 +9,7 @@ from pathlib import Path
 from claude_teacher.ingest import to_markdown
 from claude_teacher.normalize import normalize
 from claude_teacher.segment import Section, segment
+from claude_teacher.tokens import count_tokens, tokenizer_name
 
 _FIRST_H1 = re.compile(r"^#\s+(.*\S)\s*$", re.MULTILINE)
 
@@ -72,17 +73,21 @@ def _write_index(
     out: Path, title: str, source_name: str, sections: list[Section], files: list[str]
 ) -> None:
     total_words = sum(s.word_count for s in sections)
+    counts = [count_tokens(s.body) for s in sections]
     lines = [
         f"# {title}",
         "",
         f"Fonte: `{source_name}`  ",
-        f"Seções: {len(sections)} · Palavras: {total_words}",
+        f"Seções: {len(sections)} · Palavras: {total_words} · "
+        f"Tokens: {sum(counts)} ({tokenizer_name()})",
         "",
         "## Sumário",
         "",
     ]
-    for section, name in zip(sections, files):
-        lines.append(f"- [{section.title}]({name}) · {section.word_count} palavras")
+    for section, name, tokens in zip(sections, files, counts):
+        lines.append(
+            f"- [{section.title}]({name}) · {section.word_count} palavras · {tokens} tokens"
+        )
     (out / "INDEX.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

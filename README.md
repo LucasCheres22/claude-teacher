@@ -28,6 +28,10 @@ Conversão de PDF:
   - Não há OCR: PDFs escaneados não têm texto para extrair.
 - Outros formatos (DOCX, PPTX, HTML...) usam MarkItDown, instalado com `pip install -e ".[office]"`.
 
+Dependências novas, todas MIT:
+- [pdfplumber](https://github.com/jsvine/pdfplumber): lê tabelas com linhas de grade. Não usamos a estratégia por texto dele, porque ela trata texto corrido como tabela. Tabelas sem bordas continuam com o nosso detector de alinhamento.
+- [tiktoken](https://github.com/openai/tiktoken): conta tokens no `INDEX.md`. Usa o tokenizer `cl100k_base`, que não é o do Claude, então o número serve para comparar tamanhos, não para garantir limites. Sem internet na primeira execução, cai para uma estimativa por palavras, que é informada no próprio índice.
+
 Decisão: o Docling foi testado e descartado como dependência padrão, porque puxa o PyTorch e baixa modelos na primeira execução (cerca de 2,5 min neste teste).
 
 ## Problema
