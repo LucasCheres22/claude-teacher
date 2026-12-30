@@ -130,29 +130,73 @@ def _join(sentences: list[Sentence]) -> str:
 
 
 class ExtractiveProvider:
-    """Escolhe as frases mais representativas do documento, sem rede."""
+    """Escolhe as frases mais representativas, sem rede.
+
+    Critérios:
+    - TF-IDF entre seções: um termo vale mais quando é frequente na seção e raro
+      no documento. Assim, termos que aparecem em todo capítulo pesam menos.
+    - Frase de abertura da seção recebe um bônus, porque costuma definir o tema.
+    - Frases muito curtas ou muito longas são penalizadas.
+    - Cobertura gulosa: a cada passo escolhe a frase que mais acrescenta termos
+      ainda não cobertos. Isso evita frases redundantes sem regra fixa de similaridade.
+    """
 
     name = "extractive"
+    OPENING_BONUS = 1.3
 
     def __init__(self, sections: list[Section]) -> None:
-        self._frequency: Counter[str] = Counter()
+        self._doc_freq: Counter[str] = Counter()
         for section in sections:
-            for word in _WORD.findall(PAGE_MARK.sub(" ", section.body).lower()):
-                if word not in _STOPWORDS:
-                    self._frequency[word] += 1
+            self._doc_freq.update(set(_content_words(PAGE_MARK.sub(" ", section.body))))
+        self._n_sections = max(len(sections), 1)
+
+    def _idf(self, word: str) -> float:
+        return math.log((1 + self._n_sections) / (1 + self._doc_freq.get(word, 0))) + 1.0
 
     def condense(self, title: str, text: str, keep: int) -> list[str]:
         candidates = [line for line in text.split("\n") if line.strip()]
-        scored: list[tuple[float, int, str]] = []
+        local = Counter(_content_words(PAGE_MARK.sub(" ", text)))
+        scored: list[tuple[float, int, str, set[str]]] = []
         for position, line in enumerate(candidates):
-            words = [w for w in _WORD.findall(line.lower()) if w not in _STOPWORDS]
+            words = set(_content_words(line))
             if not words:
                 continue
-            score = sum(self._frequency[w] for w in words) / math.sqrt(len(words))
-            scored.append((score, position, line))
-        best = sorted(scored, key=lambda item: -item[0])[:keep]
+            tf_idf = sum(local[w] * self._idf(w) for w in words)
+            score = tf_idf / math.sqrt(len(words))
+            if position == 0:
+                score *= self.OPENING_BONUS
+            n_words = len(_WORD_ANY.findall(line))
+            if n_words > 40:
+                score *= 0.7
+            scored.append((score, position, line, words))
+
+        # cobertura gulosa: a cada passo, escolhe a frase que mais acrescenta termos
+        # informativos ainda não cobertos (o peso já desconta palavras comuns)
+        chosen: list[tuple[int, str]] = []
+        covered: set[str] = set()
+        pool = [(position, line, words, score) for score, position, line, words in scored]
+        while pool and len(chosen) < keep:
+            best_index = max(
+                range(len(pool)),
+                key=lambda i: (
+                    sum(self._idf(w) for w in pool[i][2] - covered) * pool[i][3]
+                    / max(sum(self._idf(w) for w in pool[i][2]), 1e-9),
+                    -pool[i][0],
+                ),
+            )
+            position, line, words, _ = pool.pop(best_index)
+            chosen.append((position, line))
+            covered |= words
         # mantém a ordem original do texto
-        return [line for _, _, line in sorted(best, key=lambda item: item[1])]
+        return [line for _, line in sorted(chosen, key=lambda item: item[0])]
+
+
+_WORD_ANY = re.compile(r"\S+")
+
+
+def _content_words(text: str) -> list[str]:
+    return [w for w in _WORD.findall(text.lower()) if w not in _STOPWORDS]
+
 
 
 class ClaudeProvider:

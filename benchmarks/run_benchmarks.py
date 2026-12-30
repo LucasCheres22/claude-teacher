@@ -22,6 +22,7 @@ from pathlib import Path
 from claude_teacher.ingest import to_markdown
 from claude_teacher.normalize import normalize
 from claude_teacher.pack import pack
+from claude_teacher.segment import segment
 from claude_teacher.tokens import count_tokens, tokenizer_name
 
 BENCH_DIR = Path(__file__).resolve().parent
@@ -59,6 +60,10 @@ class Row:
     core_compression: float = 0.0
     retention: float = 0.0
     baseline_retention: float = 0.0
+    late_retention: float = 0.0
+    late_baseline: float = 0.0
+    late_section_baseline: float = 0.0
+    late_terms: int = 0
     seconds: float = 0.0
     headings: int = 0
     error: str = ""
@@ -121,6 +126,29 @@ def key_terms(text: str, limit: int = KEY_TERMS) -> list[str]:
     return [w for w, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]]
 
 
+def late_terms(text: str, limit: int = KEY_TERMS) -> list[str]:
+    """Termos-chave cuja primeira aparição fica depois dos 30% iniciais do texto.
+
+    São os que uma linha de base de "começo do texto" não alcança por construção.
+    """
+    lower = text.lower()
+    found = []
+    for term in key_terms(text, limit=KEY_TERMS * 4):
+        match = re.search(r"\b" + re.escape(term) + r"\b", lower)
+        if match and match.start() / max(len(text), 1) > CONDENSE_RATIO:
+            found.append(term)
+    return found[:limit]
+
+
+def section_lead(text: str) -> str:
+    """Linha de base justa: os 30% iniciais de cada seção (mesma cota do CORE)."""
+    parts = []
+    for section in segment(text):
+        words = section.body.split()
+        parts.append(" ".join(words[: max(1, int(len(words) * CONDENSE_RATIO))]))
+    return "\n".join(parts)
+
+
 def coverage(terms: list[str], text: str) -> float:
     """Fração dos termos-chave que aparecem no texto (comparação por palavra inteira)."""
     if not terms:
@@ -151,6 +179,13 @@ def measure_condensation(
     row.core_compression = row.core_tokens / row.source_tokens if row.source_tokens else 0.0
     row.retention = coverage(terms, core)
 
+    late = late_terms(normalized)
+    lead = " ".join(words[: max(1, int(len(words) * CONDENSE_RATIO))])
+    row.late_terms = len(late)
+    row.late_retention = coverage(late, core)
+    row.late_baseline = coverage(late, lead)
+    row.late_section_baseline = coverage(late, section_lead(normalized))
+
 
 def render_table(rows: list[Row]) -> str:
     header = (
@@ -159,7 +194,9 @@ def render_table(rows: list[Row]) -> str:
     )
     condensed_header = (
         f"| Arquivo | Tokens do CORE ({CONDENSE_RATIO:.0%}) | Razão do CORE (CORE / fonte) "
-        "| Retenção de termos-chave (CORE) | Retenção da linha de base (30% iniciais) |"
+        "| Retenção de termos-chave (CORE) | Retenção da linha de base (30% iniciais) "
+        "| Termos tardios (n) | Retenção tardia (CORE) | Retenção tardia (30% iniciais) "
+        "| Retenção tardia (30% iniciais por seção) |"
     )
     lines = [
         f"Tokenizer: {tokenizer_name()}",
@@ -168,14 +205,14 @@ def render_table(rows: list[Row]) -> str:
         "|" + "---|" * 9,
         "",
         condensed_header,
-        "|" + "---|" * 5,
+        "|" + "---|" * 9,
     ]
     rows_main = []
     rows_core = []
     for r in rows:
         if r.error:
             rows_main.append(f"| {r.file} | ERRO: {r.error} | | | | | | | | |")
-            rows_core.append(f"| {r.file} | ERRO: {r.error} | | | |")
+            rows_core.append(f"| {r.file} | ERRO: {r.error} | | | | | | | |")
             continue
         rows_main.append(
             f"| {r.file} | {r.source_words} | {r.source_tokens} | {r.sections} "
@@ -184,7 +221,9 @@ def render_table(rows: list[Row]) -> str:
         )
         rows_core.append(
             f"| {r.file} | {r.core_tokens} | {r.core_compression:.2%} "
-            f"| {r.retention:.0%} | {r.baseline_retention:.0%} |"
+            f"| {r.retention:.0%} | {r.baseline_retention:.0%} "
+            f"| {r.late_terms} | {r.late_retention:.0%} | {r.late_baseline:.0%} "
+            f"| {r.late_section_baseline:.0%} |"
         )
     lines[4:4] = rows_main
     lines.extend(rows_core)

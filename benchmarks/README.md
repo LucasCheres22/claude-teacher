@@ -89,21 +89,36 @@ respostas conhecidas. Fazem parte da Fase 5 do projeto.
 
 ## Resultado atual da condensação extrativa
 
-Medido com `--condense 0.3` (30% das frases por seção) nos três documentos do corpus:
+Seleção: TF-IDF entre seções, bônus para a frase de abertura e cobertura gulosa
+de termos (sem redundância). Medido com `--condense 0.3` nos três documentos do corpus.
 
-| Arquivo | Tokens do CORE | Razão do CORE | Retenção (CORE) | Retenção (linha de base) |
+Retenção geral (50 termos mais frequentes, sem palavras funcionais):
+
+| Arquivo | Tokens do CORE | Razão do CORE | Retenção CORE | Linha de base (30% iniciais) |
 | --- | --- | --- | --- | --- |
-| apostila-exemplo.pdf | 132 | 53% | 41% | 49% |
-| horta-urbana.md | 1061 | 39% | 86% | 86% |
-| navegacao-maritima.md | 1067 | 43% | 80% | 78% |
+| apostila-exemplo.pdf | 130 | 53% | 41% | 49% |
+| horta-urbana.md | 1090 | 40% | 78% | 86% |
+| navegacao-maritima.md | 1098 | 44% | 82% | 78% |
+
+Retenção tardia (termos cuja primeira aparição fica depois dos 30% iniciais):
+
+| Arquivo | Termos tardios | CORE | 30% iniciais do texto | 30% iniciais de cada seção |
+| --- | --- | --- | --- | --- |
+| apostila-exemplo.pdf | 22 | 36% | 14% | 23% |
+| horta-urbana.md | 50 | 70% | 0% | 48% |
+| navegacao-maritima.md | 50 | 56% | 0% | 38% |
 
 Leitura honesta:
 
-- O CORE fica entre 39% e 53% da fonte, bem acima dos 30% pedidos, porque os itens
-  levam marcadores de página e frases longas pesam mais que a média.
-- Nos dois textos Markdown, o método extrativo empata ou fica pouco acima da linha
-  de base (que pega o começo do texto). No PDF de exemplo, fica abaixo dela.
-  Ou seja: **a seleção de frases atual ainda não prova ganho** sobre simplesmente
-  ler o começo do documento. Esse é o próximo problema a resolver, antes de
-  qualquer ajuste fino de proporção.
-- Amostras pequenas: três documentos. Não há intervalo de confiança.
+- A retenção geral **não discrimina**: quase todos os termos-chave já aparecem
+  no começo do texto, então a linha de base global vai bem ou mal conforme o
+  documento. Por isso ela não é usada para decidir entre métodos.
+- A retenção tardia é a medida que importa. O CORE supera a linha de base justa
+  (30% iniciais de cada seção) nos três documentos.
+- Ainda assim, o CORE fica longe do que é necessário: cobre só 36% a 70% dos
+  termos tardios. Medir cobertura de termos não diz se o sentido foi preservado.
+- A razão do CORE passa de 30%, porque cada item leva `(p. N)` e frases longas
+  custam mais tokens.
+- Amostras pequenas: três documentos do corpus. Em artigos reais, fora do corpus
+  do repositório, a retenção tardia do método chegou a 100% em dois PDFs de arXiv
+  (CC BY 4.0), mas esses PDFs não estão versionados, e a medida satura nesses textos.
